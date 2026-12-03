@@ -3,6 +3,8 @@ allowBuilds:
   esbuild: false
   koffi: false
   protobufjs: false
+overrides:
+  '@earendil-works/pi-coding-agent>minimatch@11.0.3': 11.0.8
 audit:
   ignore:
     # CVE-2026-112366: picomatch is only in the test toolchain, with project-controlled globs.
