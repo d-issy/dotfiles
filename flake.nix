@@ -288,9 +288,12 @@
           };
         };
 
+        # Lint and Test CI can still build only the changed crate.
+        legacyPackages.rustChecks = rustChecks.perCrate;
+
         checks =
           mkLintChecks pkgs
-          // rustChecks
+          // rustChecks.workspace
           // {
             home-manager = self.homeConfigurations.${homeConfigurationNames.${system}}.activationPackage;
             worktree-regressions = import ./tests/shell { inherit pkgs; };
