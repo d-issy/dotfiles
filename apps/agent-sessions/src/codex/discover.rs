@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use super::parse::{codex_model, codex_turn_event, parse_codex_record};
 use crate::files::{LogSummary, SummaryTracker, child_paths, modified_ms, read_first_record};
 use crate::json::{Fields, parse_object_line};
-use crate::model::{Agent, JsonObject, Session, SessionStatus, TurnEvent};
+use crate::model::{Agent, ContextUsage, JsonObject, Session, SessionStatus, TurnEvent};
 use crate::text::{last_summary, one_line};
 
 fn thread_names(home: &Path) -> HashMap<String, String> {
@@ -67,6 +67,16 @@ fn reduce(summary: &mut LogSummary, record: &JsonObject) {
                     .non_empty_str("reasoning_effort"),
             );
         }
+        Some("event_msg") if payload.str("type") == Some("token_count") => {
+            let info = payload.object("info");
+            if let Some(tokens) = info.object("last_token_usage").u64("total_tokens") {
+                summary.context = Some(ContextUsage {
+                    tokens,
+                    window: info.u64("model_context_window").filter(|&size| size > 0),
+                });
+            }
+        }
+        Some("compacted") => summary.context = None,
         _ => {}
     }
     if let Some(last) = last_summary(&parse_codex_record(record)) {
@@ -167,6 +177,7 @@ impl CodexDiscovery {
                 .map(|parent| format!("codex:{parent}")),
             model: summary.model,
             thinking: summary.thinking,
+            context: summary.context,
             last: summary.last,
         })
     }
@@ -247,6 +258,44 @@ mod tests {
         let session = Fixture::new().find().unwrap();
         assert_eq!(session.status, SessionStatus::Running);
         assert_eq!(session.model.as_deref(), Some("gpt-a"));
+    }
+
+    #[test]
+    fn follows_logged_context_usage_across_compaction() {
+        let mut fixture = Fixture::new();
+        for (record, expected) in [
+            (
+                json!({"type": "event_msg", "payload": {"type": "token_count", "info": {
+                    "last_token_usage": {"total_tokens": 42_000},
+                    "total_token_usage": {"total_tokens": 600_000},
+                    "model_context_window": 258_400
+                }}}),
+                Some(ContextUsage {
+                    tokens: 42_000,
+                    window: Some(258_400),
+                }),
+            ),
+            (
+                json!({"type": "event_msg", "payload": {"type": "token_count", "info": null}}),
+                Some(ContextUsage {
+                    tokens: 42_000,
+                    window: Some(258_400),
+                }),
+            ),
+            (json!({"type": "compacted", "payload": {}}), None),
+            (
+                json!({"type": "event_msg", "payload": {"type": "token_count", "info": {
+                    "last_token_usage": {"total_tokens": 9_000}
+                }}}),
+                Some(ContextUsage {
+                    tokens: 9_000,
+                    window: None,
+                }),
+            ),
+        ] {
+            append(&fixture.rollout, line(record).as_bytes());
+            assert_eq!(fixture.find().unwrap().context, expected);
+        }
     }
 
     #[test]

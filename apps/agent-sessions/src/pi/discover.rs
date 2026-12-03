@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use super::parse::{parse_pi_record, pi_status, pi_turn_event};
 use crate::files::{LogSummary, SummaryTracker, child_paths, modified_ms, read_first_record};
 use crate::json::Fields;
-use crate::model::{Agent, EntryKind, JsonObject, Session, SessionStatus};
+use crate::model::{Agent, ContextUsage, EntryKind, JsonObject, Session, SessionStatus};
 use crate::text::{last_summary, one_line, truncate};
 
 fn reduce(summary: &mut LogSummary, record: &JsonObject) {
@@ -27,7 +27,28 @@ fn reduce(summary: &mut LogSummary, record: &JsonObject) {
             if let Some(model) = message.non_empty_str("model") {
                 summary.model = Some(model.to_string());
             }
+            if message.str("role") == Some("assistant")
+                && !matches!(message.str("stopReason"), Some("aborted" | "error"))
+            {
+                let usage = message.object("usage");
+                let tokens = usage
+                    .u64("totalTokens")
+                    .filter(|&total| total > 0)
+                    .unwrap_or_else(|| {
+                        ["input", "output", "cacheRead", "cacheWrite"]
+                            .into_iter()
+                            .filter_map(|key| usage.u64(key))
+                            .fold(0, u64::saturating_add)
+                    });
+                if tokens > 0 {
+                    summary.context = Some(ContextUsage {
+                        tokens,
+                        window: None,
+                    });
+                }
+            }
         }
+        Some("compaction" | "branch_summary") => summary.context = None,
         _ => {}
     }
     if let Some(status) = pi_status(record) {
@@ -105,6 +126,7 @@ impl PiDiscovery {
                     parent_key: None,
                     model: summary.model,
                     thinking: summary.thinking,
+                    context: summary.context,
                     last: summary.last,
                 })
             })
@@ -174,7 +196,8 @@ mod tests {
                 + &line(json!({"type": "thinking_level_change", "thinkingLevel": "off"}))
                 + &line(json!({"type": "message", "message": {
                     "role": "assistant", "model": "model-b", "stopReason": "stop",
-                    "content": [{"type": "text", "text": "done"}]
+                    "content": [{"type": "text", "text": "done"}],
+                    "usage": {"totalTokens": 42_000, "input": 400}
                 }}))
                 + &line(json!({"type": "custom", "data": "x".repeat(300 * 1024)})))
                 .as_bytes(),
@@ -184,6 +207,13 @@ mod tests {
         assert_eq!(session.status, SessionStatus::Idle);
         assert_eq!(session.model.as_deref(), Some("model-b"));
         assert_eq!(session.thinking.as_deref(), Some("off"));
+        assert_eq!(
+            session.context,
+            Some(ContextUsage {
+                tokens: 42_000,
+                window: None
+            })
+        );
         assert_eq!(session.last.as_deref(), Some("done"));
         append(
             &path,
@@ -191,6 +221,30 @@ mod tests {
         );
         assert_eq!(discover(3_600_000.0).pop().unwrap().title, "hello there");
         assert!(discover(-1.0).is_empty());
+    }
+
+    #[test]
+    fn ignores_failed_pi_usage_and_clears_pre_compaction_context() {
+        let mut summary = LogSummary::default();
+        for (record, expected) in [
+            (
+                json!({"type": "message", "message": {
+                    "role": "assistant", "stopReason": "stop",
+                    "usage": {"input": 100, "output": 50, "cacheRead": 200, "cacheWrite": 400}
+                }}),
+                Some(750),
+            ),
+            (
+                json!({"type": "message", "message": {
+                    "role": "assistant", "stopReason": "aborted", "usage": {"totalTokens": 800}
+                }}),
+                Some(750),
+            ),
+            (json!({"type": "compaction", "tokensBefore": 800}), None),
+        ] {
+            reduce(&mut summary, &crate::test_support::object(record));
+            assert_eq!(summary.context.map(|context| context.tokens), expected);
+        }
     }
 
     #[test]

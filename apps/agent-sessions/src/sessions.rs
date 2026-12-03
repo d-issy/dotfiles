@@ -238,6 +238,7 @@ impl Discovery {
         session.turn = summary.turn;
         session.model = summary.model;
         session.thinking = summary.thinking;
+        session.context = summary.context;
         if matches!(
             session.status,
             SessionStatus::Running | SessionStatus::Waiting
@@ -273,6 +274,7 @@ mod tests {
             parent_key: parent_key.map(Into::into),
             model: None,
             thinking: None,
+            context: None,
             last: None,
         }
     }

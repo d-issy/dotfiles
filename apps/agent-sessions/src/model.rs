@@ -104,6 +104,12 @@ impl TurnTiming {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ContextUsage {
+    pub tokens: u64,
+    pub window: Option<u64>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Session {
     pub key: String,
@@ -120,6 +126,7 @@ pub struct Session {
     pub parent_key: Option<String>,
     pub model: Option<String>,
     pub thinking: Option<String>,
+    pub context: Option<ContextUsage>,
     pub last: Option<String>,
 }
 

@@ -17,6 +17,7 @@ pub trait Fields {
     fn array(&self, key: &str) -> &[Value];
     fn is_true(&self, key: &str) -> bool;
     fn time(&self, key: &str) -> Option<f64>;
+    fn u64(&self, key: &str) -> Option<u64>;
 
     fn non_empty_str(&self, key: &str) -> Option<&str> {
         self.str(key).filter(|text| !text.is_empty())
@@ -24,6 +25,10 @@ pub trait Fields {
 }
 
 impl Fields for JsonObject {
+    fn u64(&self, key: &str) -> Option<u64> {
+        self.get(key).and_then(Value::as_u64)
+    }
+
     fn str(&self, key: &str) -> Option<&str> {
         self.get(key).and_then(Value::as_str)
     }
