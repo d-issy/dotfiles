@@ -13,8 +13,11 @@ use crate::files::{
     LogSummary, SummaryTracker, list_dir, modified_ms, read_first_record, read_json_file,
 };
 use crate::json::Fields;
-use crate::model::{Agent, JsonObject, Session, SessionStatus, TurnEvent};
+use crate::model::{Agent, ContextUsage, JsonObject, Session, SessionStatus, TurnEvent};
 use crate::text::{last_summary, one_line};
+
+// Claude transcripts record usage. Use a fixed window for the CTX display.
+const CONTEXT_WINDOW: u64 = 1_000_000;
 
 /// Finished subagents stay listed briefly so their final output is visible.
 const FINISHED_SUBAGENT_MS: f64 = 10.0 * 60_000.0;
@@ -87,6 +90,20 @@ fn reduce(summary: &mut LogSummary, record: &JsonObject) {
     if let Some(model) = claude_model(records) {
         summary.model = Some(model);
         summary.set_thinking(record.non_empty_str("effort"));
+        let usage = record.object("message").object("usage");
+        if let Some(input) = usage.u64("input_tokens") {
+            let tokens = ["cache_creation_input_tokens", "cache_read_input_tokens"]
+                .into_iter()
+                .filter_map(|key| usage.u64(key))
+                .fold(input, u64::saturating_add);
+            summary.context = Some(ContextUsage {
+                tokens,
+                window: Some(CONTEXT_WINDOW),
+            });
+        }
+    }
+    if record.str("type") == Some("system") && record.str("subtype") == Some("compact_boundary") {
+        summary.context = None;
     }
     if let Some(last) = last_summary(&parse_claude_record(record)) {
         summary.last = Some(last);
@@ -185,6 +202,7 @@ impl ClaudeDiscovery {
             parent_key: None,
             model: summary.model,
             thinking: summary.thinking,
+            context: summary.context,
             last: summary.last,
             id,
         })
@@ -241,6 +259,7 @@ impl ClaudeDiscovery {
             parent_key: Some(parent.key.clone()),
             model: summary.model,
             thinking: summary.thinking,
+            context: summary.context,
             last: summary.last,
         })
     }
@@ -310,6 +329,31 @@ mod tests {
             reduce(&mut summary, &object(record));
             assert_eq!(summary.thinking.as_deref(), expected);
         }
+    }
+
+    #[test]
+    fn counts_cached_context_input_until_claude_compacts() {
+        let mut summary = LogSummary::default();
+        let assistant = object(json!({"type": "assistant", "message": {
+            "model": "claude-opus",
+            "usage": {
+                "input_tokens": 12,
+                "cache_creation_input_tokens": 400,
+                "cache_read_input_tokens": 800,
+                "output_tokens": 700
+            }
+        }}));
+        reduce(&mut summary, &assistant);
+        assert_eq!(
+            summary.context,
+            Some(ContextUsage {
+                tokens: 1_212,
+                window: Some(1_000_000)
+            })
+        );
+        let compacted = object(json!({"type": "system", "subtype": "compact_boundary"}));
+        reduce(&mut summary, &compacted);
+        assert_eq!(summary.context, None);
     }
 
     #[test]

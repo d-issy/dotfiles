@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use crate::json::parse_object_line;
-use crate::model::{JsonObject, SessionStatus, TurnTiming};
+use crate::model::{ContextUsage, JsonObject, SessionStatus, TurnTiming};
 
 /// Modification time in (fractional) milliseconds since the epoch, like Node's `mtimeMs`.
 pub fn modified_ms(path: &Path) -> Option<f64> {
@@ -130,6 +130,7 @@ pub struct LogSummary {
     pub first_user_message: Option<String>,
     pub model: Option<String>,
     pub thinking: Option<String>,
+    pub context: Option<ContextUsage>,
     pub status: Option<SessionStatus>,
     pub last: Option<String>,
     pub turn: TurnTiming,

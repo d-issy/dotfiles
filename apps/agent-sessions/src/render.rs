@@ -1,6 +1,6 @@
-use crate::format::{format_age, format_clock, format_duration, format_turn_time};
+use crate::format::{format_age, format_clock, format_duration, format_tokens, format_turn_time};
 use crate::js;
-use crate::model::{Agent, EntryKind, LogEntry, Session, SessionStatus};
+use crate::model::{Agent, ContextUsage, EntryKind, LogEntry, Session, SessionStatus};
 use crate::sessions::{Row, SessionRow, home_dir};
 use crate::text::{pad, truncate, width as display_width, wrap};
 
@@ -98,12 +98,25 @@ fn short_model(model: Option<&str>) -> &str {
     model.strip_prefix("claude-").unwrap_or(model)
 }
 
+fn context_label(context: ContextUsage, width: usize) -> String {
+    let tokens = format_tokens(context.tokens);
+    if let Some(window) = context.window {
+        let label = format!("{tokens}/{}", format_tokens(window));
+        if label.len() <= width {
+            return label;
+        }
+    }
+    tokens
+}
+
 const AGENT_WIDTH: usize = 6;
 const STATUS_WIDTH: usize = 7;
 const MODEL_HEADER: &str = "MODEL";
 const MAX_MODEL_WIDTH: usize = 14;
 const EFFORT_WIDTH: usize = "minimal".len();
+const CONTEXT_HEADER: &str = "CTX";
 const TIME_WIDTH: usize = 6;
+const MIN_LAST_WIDTH: usize = 8;
 const SESSION_HEADER: &str = "PROJECT / SESSION";
 const BASE_LIST_WIDTH: usize = 2 + AGENT_WIDTH + STATUS_WIDTH + TIME_WIDTH + 4;
 const EFFORT_COLUMN_WIDTH: usize = 1 + EFFORT_WIDTH;
@@ -113,6 +126,7 @@ pub struct ListLayout {
     width: usize,
     model_width: usize,
     effort_width: usize,
+    context_width: usize,
 }
 
 impl ListLayout {
@@ -123,27 +137,50 @@ impl ListLayout {
             .map(|row| display_width(short_model(row.session.model.as_deref())))
             .max()
             .unwrap_or(0);
-        let model_and_effort = width.saturating_sub(BASE_LIST_WIDTH + SESSION_HEADER.len());
-        let effort_width = if model_and_effort >= MODEL_HEADER.len() + EFFORT_COLUMN_WIDTH {
+        let metadata_width = width.saturating_sub(BASE_LIST_WIDTH + SESSION_HEADER.len());
+        let contexts = rows
+            .iter()
+            .filter_map(|row| row.as_session()?.session.context);
+        let compact_context_width = contexts
+            .clone()
+            .map(|context| format_tokens(context.tokens).len())
+            .max()
+            .unwrap_or(0)
+            .max(CONTEXT_HEADER.len());
+        let context_budget = metadata_width.saturating_sub(MODEL_HEADER.len() + 1);
+        let effort_width = if context_budget >= compact_context_width + EFFORT_COLUMN_WIDTH {
             EFFORT_COLUMN_WIDTH
         } else {
             0
         };
-        let max_model_width =
-            (model_and_effort - effort_width).clamp(MODEL_HEADER.len(), MAX_MODEL_WIDTH);
+        let max_context_width = (context_budget - effort_width).max(CONTEXT_HEADER.len());
+        let context_width = contexts
+            .map(|context| context_label(context, max_context_width).len())
+            .max()
+            .unwrap_or(0)
+            .clamp(CONTEXT_HEADER.len(), max_context_width);
+        let max_model_width = metadata_width
+            .saturating_sub(effort_width + 1 + context_width)
+            .clamp(MODEL_HEADER.len(), MAX_MODEL_WIDTH);
         Self {
             width,
             model_width: widest_model.clamp(MODEL_HEADER.len(), max_model_width),
             effort_width,
+            context_width,
         }
     }
 
     fn fixed_width(self) -> usize {
-        BASE_LIST_WIDTH + self.model_width + self.effort_width
+        BASE_LIST_WIDTH + self.model_width + self.effort_width + 1 + self.context_width
     }
 
     fn tree_width(self) -> usize {
         let available = self.width.saturating_sub(self.fixed_width());
+        let available = if available >= SESSION_HEADER.len() + 1 + MIN_LAST_WIDTH {
+            available - (1 + MIN_LAST_WIDTH)
+        } else {
+            available
+        };
         (self.width * 30 / 100)
             .clamp(SESSION_HEADER.len(), 40)
             .min(available)
@@ -151,7 +188,9 @@ impl ListLayout {
 
     fn last_width(self) -> Option<usize> {
         let fixed = self.fixed_width() + self.tree_width() + 1;
-        self.width.checked_sub(fixed).filter(|rest| *rest >= 8)
+        self.width
+            .checked_sub(fixed)
+            .filter(|rest| *rest >= MIN_LAST_WIDTH)
     }
 
     fn effort_column(self, label: &str) -> String {
@@ -183,6 +222,8 @@ pub fn render_column_header(layout: ListLayout) -> String {
         " ",
         &pad(MODEL_HEADER, layout.model_width),
         &layout.effort_column("EFFORT"),
+        " ",
+        &pad(CONTEXT_HEADER, layout.context_width),
         " ",
         &js::pad_start("TIME", TIME_WIDTH),
         if layout.last_width().is_some() {
@@ -227,6 +268,10 @@ pub fn render_session_row(
         layout.tree_width().saturating_sub(display_width(&guide)),
     );
     let turn_time = format_turn_time(session.turn_elapsed(now));
+    let context = session.context.map_or_else(
+        || "-".to_string(),
+        |context| context_label(context, layout.context_width),
+    );
     [
         if selected { bold("▶ ") } else { "  ".into() },
         dim(&guide),
@@ -249,6 +294,8 @@ pub fn render_session_row(
             layout.model_width,
         )),
         muted(&layout.effort_column(session.thinking.as_deref().unwrap_or("-"))),
+        " ".into(),
+        muted(&pad(&context, layout.context_width)),
         " ".into(),
         muted(&js::pad_start(&turn_time, TIME_WIDTH)),
         layout.last_width().map_or_else(String::new, |rest| {
@@ -404,6 +451,7 @@ mod tests {
                 parent_key: None,
                 model: Some(model.into()),
                 thinking: Some("high".into()),
+                context: None,
                 last: None,
             },
             depth: 0,
@@ -447,7 +495,7 @@ mod tests {
         assert!(render_column_header(ListLayout::new(60, &rows[..1])).contains("EFFORT"));
         let layout = ListLayout::new(60, &rows);
         let line = render_session_row(rows[1].as_session().unwrap(), false, layout, 0.0);
-        assert!(line.contains("long-mode… high"));
+        assert!(line.contains("long-… high"));
         assert!(render_column_header(layout).contains("EFFORT"));
         assert_eq!(display_width(&crate::text::sanitize(&line)), 60);
         assert!(!render_column_header(ListLayout::new(54, &rows)).contains("EFFORT"));
@@ -465,6 +513,53 @@ mod tests {
         }
         let narrow = crate::text::sanitize(&render_session_header(session, 0.0, 40));
         assert!(narrow.contains("long… · effort high  Test"));
+    }
+
+    #[test]
+    fn shows_context_between_effort_and_time_and_fits_narrow_lists() {
+        let mut row = model_row("fixture-model");
+        let Row::Session(session_row) = &mut row else {
+            unreachable!();
+        };
+        session_row.session.context = Some(ContextUsage {
+            tokens: 42_000,
+            window: Some(1_000_000),
+        });
+        let rows = [row, model_row("no-usage")];
+        for (width, expected) in [(80, "42k/1M"), (61, "42k")] {
+            let layout = ListLayout::new(width, &rows);
+            assert_eq!(layout.context_width, expected.len());
+            let header = crate::text::sanitize(&render_column_header(layout));
+            let (_, suffix) = header.split_once("EFFORT").unwrap();
+            assert!(suffix.split_whitespace().take(2).eq(["CTX", "TIME"]));
+            let context_start = display_width(header.split_once("CTX").unwrap().0);
+            for (row, value) in rows.iter().zip([expected, "-"]) {
+                let line = render_session_row(row.as_session().unwrap(), false, layout, 0.0);
+                let line = crate::text::sanitize(&line);
+                let context_column: String = line.chars().skip(context_start).collect();
+                assert_eq!(context_column.split_whitespace().next(), Some(value));
+                assert!(display_width(&line) <= width);
+            }
+        }
+    }
+
+    #[test]
+    fn fits_context_counts_in_space_freed_by_hidden_effort() {
+        let mut row = model_row("fixture-model");
+        let Row::Session(session_row) = &mut row else {
+            unreachable!();
+        };
+        session_row.session.context = Some(ContextUsage {
+            tokens: 123_000,
+            window: None,
+        });
+        let rows = [row];
+        let layout = ListLayout::new(58, &rows);
+        assert_eq!(layout.effort_width, 0);
+        assert_eq!(layout.context_width, "123k".len());
+        let line = render_session_row(rows[0].as_session().unwrap(), false, layout, 0.0);
+        assert!(line.contains("123k"));
+        assert!(display_width(&crate::text::sanitize(&line)) <= 58);
     }
 
     #[test]

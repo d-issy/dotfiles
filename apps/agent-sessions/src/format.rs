@@ -69,6 +69,27 @@ pub fn format_turn_time(elapsed: Option<f64>) -> String {
     elapsed.map_or_else(|| "-".to_string(), format_duration)
 }
 
+pub fn format_tokens(tokens: u64) -> String {
+    match tokens {
+        999_500.. => {
+            let tenths = (u128::from(tokens) + 50_000) / 100_000;
+            let millions = tenths / 10;
+            let decimal = tenths % 10;
+            if decimal == 0 {
+                format!("{millions}M")
+            } else {
+                format!("{millions}.{decimal}M")
+            }
+        }
+        9_950.. => format!("{}k", (tokens + 500) / 1_000),
+        1_000.. => {
+            let tenths = (tokens + 50) / 100;
+            format!("{}.{}k", tenths / 10, tenths % 10)
+        }
+        _ => tokens.to_string(),
+    }
+}
+
 /// Local `HH:MM:SS`, or `NaN:NaN:NaN` outside the JavaScript `Date` range.
 pub fn format_clock(time: f64) -> String {
     dot::time::local_clock(time).unwrap_or_else(|| "NaN:NaN:NaN".into())
@@ -98,6 +119,24 @@ pub fn parse_duration(value: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rounds_token_counts_at_unit_boundaries() {
+        for (tokens, expected) in [
+            (999, "999"),
+            (1_000, "1.0k"),
+            (9_949, "9.9k"),
+            (9_950, "10k"),
+            (999_499, "999k"),
+            (999_500, "1M"),
+            (1_000_000, "1M"),
+            (1_049_999, "1M"),
+            (1_050_000, "1.1M"),
+            (2_000_000, "2M"),
+        ] {
+            assert_eq!(format_tokens(tokens), expected, "{tokens}");
+        }
+    }
 
     #[test]
     fn parses_durations() {
