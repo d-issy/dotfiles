@@ -4,7 +4,7 @@ allowBuilds:
   koffi: false
   protobufjs: false
 overrides:
-  '@earendil-works/pi-coding-agent>cross-spawn@7.0.6': 7.1.2
+  '@earendil-works/pi-coding-agent>cross-spawn@7.0.6': 8.0.0
   '@earendil-works/pi-coding-agent>minimatch@11.0.3': 11.0.10
   '@earendil-works/pi-mcp>cross-spawn@7.0.6': 7.1.2
 audit:
