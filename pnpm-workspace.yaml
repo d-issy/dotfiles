@@ -3,7 +3,3 @@ allowBuilds:
   esbuild: false
   koffi: false
   protobufjs: false
-audit:
-  ignore:
-    # CVE-2026-112366: picomatch is only in the test toolchain, with project-controlled globs.
-    - GHSA-fc5q-39xc-vjpf
