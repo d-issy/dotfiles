@@ -4,7 +4,9 @@ allowBuilds:
   koffi: false
   protobufjs: false
 overrides:
+  '@earendil-works/pi-coding-agent>cross-spawn@7.0.6': 7.1.2
   '@earendil-works/pi-coding-agent>minimatch@11.0.3': 11.0.8
+  '@earendil-works/pi-mcp>cross-spawn@7.0.6': 7.1.2
 audit:
   ignore:
     # CVE-2026-112366: picomatch is only in the test toolchain, with project-controlled globs.
