@@ -3,7 +3,14 @@ name: Nix Build
 permissions:
   contents: read
 
-on: [pull_request]
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - 'flake.lock'
+      - 'Cargo.lock'
+      - '.github/workflows/nix-build.yml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -21,12 +28,15 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      nix: ${{ steps.filter.outputs.nix }}
+      # Matching pushes warm the shared cache; only PRs need change detection.
+      nix: ${{ github.event_name == 'push' && 'true' || steps.filter.outputs.nix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ github.event_name == 'pull_request' }}
         with:
           persist-credentials: false
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: ${{ github.event_name == 'pull_request' }}
         id: filter
         with:
           filters: |
@@ -70,6 +80,8 @@ jobs:
         with:
           primary-key: nix-flake-check-${{ runner.os }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}
           restore-prefixes-first-match: nix-flake-check-${{ runner.os }}-
+          # PR merge-ref caches cannot be restored by other PRs.
+          save: ${{ github.event_name == 'push' }}
       - run: nix flake check
         if: ${{ matrix.config != 'skip' }}
 
