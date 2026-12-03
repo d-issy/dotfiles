@@ -96,11 +96,18 @@ function renderSummary(
 	keepBashVisible: (component: Component) => boolean,
 ): string[] {
 	const lines: string[] = [];
-	const mouseChildren: Array<{ component: Component; height: number }> = [];
+	const children: Component[] = [];
+	const parts: (readonly string[])[] = [];
+	function append(component: Component, part: readonly string[]): void {
+		children.push(component);
+		parts.push(part);
+		for (const line of part) lines.push(line);
+	}
 	let hiddenThinkingSeen = false;
 	const counts = new Map<string, number>();
 	const operations = new Map<string, number>();
-	const previews: Array<{ component: Component; lines: string[] }> = [];
+	const previews: Array<{ component: Component; lines: readonly string[] }> =
+		[];
 
 	function flushSummary(): void {
 		if (counts.size === 0) return;
@@ -120,24 +127,14 @@ function renderSummary(
 			"",
 			truncateToWidth(theme.fg("success", ` ✓ ${tools}`), width),
 		];
-		lines.push(...summary);
-		mouseChildren.push({
-			component: { render: () => summary, invalidate: () => undefined },
-			height: 2,
-		});
+		append({ render: () => summary, invalidate: () => undefined }, summary);
 		counts.clear();
 		operations.clear();
 	}
 
 	function flush(): void {
 		flushSummary();
-		for (const preview of previews) {
-			lines.push(...preview.lines);
-			mouseChildren.push({
-				component: preview.component,
-				height: preview.lines.length,
-			});
-		}
+		for (const preview of previews) append(preview.component, preview.lines);
 		previews.length = 0;
 	}
 
@@ -146,9 +143,7 @@ function renderSummary(
 		// Keep failures in the transcript, outside successful counts and bash previews.
 		if (tool?.isError) {
 			hiddenThinkingSeen = false;
-			const childLines = child.render(width);
-			lines.push(...childLines);
-			mouseChildren.push({ component: child, height: childLines.length });
+			append(child, child.render(width));
 			continue;
 		}
 		if (tool && !keepBashVisible(child)) {
@@ -251,16 +246,13 @@ function renderSummary(
 			flush();
 			hiddenThinkingSeen = false;
 		}
-		mouseChildren.push({ component: child, height: childLines.length });
-		for (const line of childLines) lines.push(line);
+		append(child, childLines);
 	}
 	flush();
-	// Pi 0.85+ caches mouse hit regions in Container.render. Keep visible rows
-	// aligned and give the summary its own inert region, not a hidden tool's.
-	if ("mouseLayout" in container) {
-		Object.assign(container, {
-			mouseLayout: { width, children: mouseChildren },
-		});
+	// Pi uses Container's rendered child lines for mouse hit testing. Publish
+	// the compact layout so clicks reach visible components, not hidden tools.
+	if ("childLines" in container) {
+		Object.assign(container, { childLines: { width, children, parts, lines } });
 	}
 	return lines;
 }
@@ -305,7 +297,7 @@ export function installToolSummary(getTheme: () => SummaryTheme): () => void {
 	}
 	ToolExecutionComponent.prototype.updateResult = updateResult;
 
-	function render(this: Container, width: number): string[] {
+	function render(this: Container, width: number): readonly string[] {
 		if (
 			!active ||
 			!this.children.some((child) => child instanceof ToolExecutionComponent)
