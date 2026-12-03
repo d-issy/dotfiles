@@ -628,7 +628,7 @@ describe("tool summaries (real Pi components)", () => {
 		expect(summaries(chat)).toEqual([]);
 	});
 
-	it("keeps Pi 0.85+ mouse hit regions aligned with compact output", () => {
+	it("keeps Pi mouse hit regions aligned with compact output", () => {
 		const bash = tool("bash", false);
 		const chat = container(tool("read"), bash, tool("grep"));
 		const handleMouse = vi.spyOn(bash, "handleMouse");
@@ -702,7 +702,7 @@ describe("tool summaries (real Pi components)", () => {
 
 	it("does not clobber a later extension wrapper and disables its own rendering", () => {
 		const ours = Container.prototype.render;
-		function later(this: Container, width: number): string[] {
+		function later(this: Container, width: number): readonly string[] {
 			return ours.call(this, width);
 		}
 		Container.prototype.render = later;
