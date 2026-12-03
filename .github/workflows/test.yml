@@ -139,7 +139,7 @@ jobs:
         with:
           primary-key: nix-cargo-test-${{ runner.os }}-${{ hashFiles('**/flake.lock', 'Cargo.lock') }}
           restore-prefixes-first-match: nix-cargo-test-${{ runner.os }}-
-      - run: nix build -L ".#checks.x86_64-linux.rust-test-$CRATE"
+      - run: nix build -L ".#legacyPackages.x86_64-linux.rustChecks.rust-test-$CRATE"
         if: ${{ matrix.crate != 'skip' }}
         env:
           CRATE: ${{ matrix.crate }}

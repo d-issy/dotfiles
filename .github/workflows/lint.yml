@@ -232,7 +232,7 @@ jobs:
         with:
           primary-key: nix-clippy-${{ runner.os }}-${{ hashFiles('**/flake.lock', 'Cargo.lock') }}
           restore-prefixes-first-match: nix-clippy-${{ runner.os }}-
-      - run: nix build -L ".#checks.x86_64-linux.rust-clippy-$CRATE"
+      - run: nix build -L ".#legacyPackages.x86_64-linux.rustChecks.rust-clippy-$CRATE"
         if: ${{ matrix.crate != 'skip' }}
         env:
           CRATE: ${{ matrix.crate }}

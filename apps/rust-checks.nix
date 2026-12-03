@@ -27,12 +27,14 @@ let
     );
 
   clippy =
-    crate:
-    mkCheck "clippy" crate {
+    name: selectedCrates:
+    mkCheck "clippy" name {
       nativeBuildInputs = [ pkgs.clippy ];
       buildPhase = ''
         runHook preBuild
-        cargo clippy --offline -p ${crate} --all-targets -- -D warnings
+        ${lib.concatMapStringsSep "\n" (
+          crate: "cargo clippy --offline -p ${lib.escapeShellArg crate} --all-targets -- -D warnings"
+        ) selectedCrates}
         runHook postBuild
       '';
       doCheck = false;
@@ -49,9 +51,29 @@ let
       nativeCheckInputs = checkInputs.${crate} or [ ];
     };
 in
-lib.listToAttrs (
-  lib.concatMap (crate: [
-    (lib.nameValuePair "rust-clippy-${crate}" (clippy crate))
-    (lib.nameValuePair "rust-test-${crate}" (test crate))
-  ]) crates
-)
+{
+  # Keep the same per-crate Cargo invocations without recompiling shared
+  # dependencies in separate Nix sandboxes.
+  workspace = {
+    rust-clippy = clippy "workspace" crates;
+    rust-test = mkCheck "test" "workspace" {
+      dontCargoBuild = true;
+      nativeCheckInputs = lib.unique (lib.concatLists (lib.attrValues checkInputs));
+      checkPhase = ''
+        for crate in ${lib.escapeShellArgs crates}; do
+          (
+            cargoTestFlags=(-p "$crate")
+            cargoCheckHook
+          )
+        done
+      '';
+    };
+  };
+
+  perCrate = lib.listToAttrs (
+    lib.concatMap (crate: [
+      (lib.nameValuePair "rust-clippy-${crate}" (clippy crate [ crate ]))
+      (lib.nameValuePair "rust-test-${crate}" (test crate))
+    ]) crates
+  );
+}
