@@ -3,6 +3,8 @@ allowBuilds:
   esbuild: false
   koffi: false
   protobufjs: false
+overrides:
+  '@earendil-works/pi-coding-agent>minimatch@11.0.9': 11.0.10
 minimumReleaseAgeExclude:
   - '@earendil-works/pi-agent-core@1.8.0'
   - '@earendil-works/pi-ai@1.8.0'
