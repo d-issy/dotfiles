@@ -113,8 +113,10 @@ describe("gateway speed modes", () => {
 	);
 
 	it("covers all audited gateway families without enabling unknown models or batch variants", () => {
-		assert.equal(OPENROUTER_FAST_MODEL_IDS.size, 55);
+		assert.equal(OPENROUTER_FAST_MODEL_IDS.size, 88);
 		for (const id of [
+			"openai/gpt-6.3-astra",
+			"google/gemini-4-neon",
 			"openai/gpt-6.2-astra",
 			"openai/gpt-6.2-astra-pro",
 			"openai/gpt-6.2-sol",
@@ -193,6 +195,7 @@ describe("gateway speed modes", () => {
 
 describe("OpenAI provider migration", () => {
 	it.each([
+		"gpt-6.3-astra",
 		"gpt-6.2-astra",
 		"gpt-6.2-sol",
 		"gpt-6.1-terra",
@@ -245,6 +248,7 @@ describe("OpenAI provider migration", () => {
 
 describe("supportsFast", () => {
 	it.each([
+		"gpt-6.3-astra",
 		"gpt-6.2-astra",
 		"gpt-6.2-sol",
 		"gpt-6.1-terra",

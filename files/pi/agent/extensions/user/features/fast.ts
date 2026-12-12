@@ -13,6 +13,7 @@ const ANTHROPIC_FAST_MODEL_IDS = new Set([
 ]);
 
 const OPENAI_CODEX_FAST_MODEL_IDS = new Set([
+	"gpt-6.3-astra",
 	"gpt-6.2-astra",
 	"gpt-6.2-sol",
 	"gpt-6.1-terra",
@@ -39,8 +40,7 @@ const OPENAI_ULTRAFAST_MODEL_IDS = new Set([
 	"gpt-6-astra",
 ]);
 
-// Audited against all 464 OpenRouter models' /endpoints on 2026-09-30.
-// Rechecked on 2026-11-18 against /endpoints and provider retirement notices.
+// Checked additional OpenRouter models against /endpoints on 2026-12-12.
 // https://openrouter.ai/docs/guides/features/service-tiers
 // Keep only models with explicit /fast, /priority, or /ultrafast endpoints.
 export const OPENROUTER_FAST_MODEL_IDS = new Set([
@@ -49,7 +49,12 @@ export const OPENROUTER_FAST_MODEL_IDS = new Set([
 	"anthropic/claude-opus-5",
 	"deepseek/deepseek-v4.1-flash-1017",
 	"deepseek/deepseek-v4.1-flash",
+	"deepseek/deepseek-v4-pro-0813",
+	"deepseek/deepseek-v4-pro",
+	"deepseek/deepseek-v4-flash-vision-exp",
 	"deepseek/deepseek-v4-flash-0731",
+	"deepseek/deepseek-v4-flash",
+	"google/gemini-4-neon",
 	"google/gemini-4-argon",
 	"google/gemini-4-carbon",
 	"google/gemini-4-hydrogen",
@@ -62,8 +67,20 @@ export const OPENROUTER_FAST_MODEL_IDS = new Set([
 	"google/gemini-3.1-flash-lite",
 	"google/gemini-3-flash-preview",
 	"google/gemini-2.5-flash-lite",
+	"google/gemma-4-31b-it",
+	"google/gemma-3-27b-it",
+	"google/gemma-3-12b-it",
+	"google/gemma-3-4b-it",
+	"meta-llama/llama-guard-4-12b",
+	"meta-llama/llama-4-scout",
+	"minimax/minimax-m3",
+	"mistralai/mistral-small-3.2-24b-instruct",
 	"moonshotai/kimi-k3.1-pro",
 	"moonshotai/kimi-k3",
+	"moonshotai/kimi-k2.6",
+	"nvidia/nemotron-3-ultra-550b-a55b",
+	"nvidia/nemotron-3-super-120b-a12b",
+	"openai/gpt-6.3-astra",
 	"openai/gpt-6.2-astra-pro",
 	"openai/gpt-6.2-astra",
 	"openai/gpt-6.2-sol-pro",
@@ -90,6 +107,21 @@ export const OPENROUTER_FAST_MODEL_IDS = new Set([
 	"openai/gpt-5.3-codex",
 	"openai/gpt-5.2",
 	"openai/gpt-5.1",
+	"openai/gpt-oss-120b",
+	"qwen/qwen4-35b-a3b",
+	"qwen/qwen3.8-27b",
+	"qwen/qwen3.6-35b-a3b",
+	"qwen/qwen3.6-27b",
+	"qwen/qwen3.5-397b-a17b",
+	"qwen/qwen3.5-27b",
+	"qwen/qwen3.5-9b",
+	"qwen/qwen3-next-80b-a3b-instruct",
+	"qwen/qwen3-235b-a22b-2507",
+	"qwen/qwen3-32b",
+	"qwen/qwen3-30b-a3b",
+	"qwen/qwen3-14b",
+	"thinkingmachines/inkling-2-small",
+	"thinkingmachines/inkling-2-mini",
 	"x-ai/grok-4.7",
 	"x-ai/grok-4.6",
 	"x-ai/grok-4.5",
@@ -98,6 +130,7 @@ export const OPENROUTER_FAST_MODEL_IDS = new Set([
 	"x-ai/grok-4.20",
 	"x-ai/grok-build-0.1",
 	"z-ai/glm-5.3",
+	"z-ai/glm-5.3-flash",
 	"z-ai/glm-5.2",
 ]);
 export const OPENROUTER_ULTRAFAST_MODEL_IDS = new Set([
