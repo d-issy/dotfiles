@@ -4,5 +4,5 @@ allowBuilds:
   koffi: false
   protobufjs: false
 overrides:
-  '@earendil-works/pi-coding-agent>minimatch@11.0.9': 11.0.19
+  '@earendil-works/pi-coding-agent>minimatch@11.0.9': 11.0.20
   '@earendil-works/pi-coding-agent>semver@7.8.5': 7.8.6
