@@ -22,7 +22,14 @@ fn workspace_path(db: &ReadOnlyDatabase, id: &str) -> Option<String> {
 fn reduce(summary: &mut LogSummary, record: &JsonObject) {
     if record.str("type") == Some("PLANNER_RESPONSE") {
         if let Some(model) = record.non_empty_str("model") {
+            let (model, effort) = match model.rsplit_once('-') {
+                Some((name, level @ ("low" | "medium" | "high" | "xhigh"))) if !name.is_empty() => {
+                    (name, Some(level))
+                }
+                _ => (model, None),
+            };
             summary.model = Some(model.to_string());
+            summary.set_thinking(effort);
         }
         let tokens = ["input_tokens", "cache_read_tokens", "output_tokens"]
             .into_iter()
@@ -115,7 +122,7 @@ impl AgyDiscovery {
 mod tests {
     use super::*;
     use crate::sessions::now_ms;
-    use crate::test_support::{TempDir, append};
+    use crate::test_support::{TempDir, append, object};
     use dot::json::{Value, json};
     use std::fs;
 
@@ -159,6 +166,27 @@ mod tests {
             })
             .collect();
         assert_eq!(projects, [("/tmp/one project", 1), ("/tmp/two", 2)]);
+    }
+
+    #[test]
+    fn tracks_effort_across_agy_model_changes() {
+        let mut summary = LogSummary::default();
+        for (model, name, effort) in [
+            ("gemini-4-neon-high", "gemini-4-neon", Some("high")),
+            (
+                "gemini-4-hydrogen-medium",
+                "gemini-4-hydrogen",
+                Some("medium"),
+            ),
+            ("gemini-4-neon-preview", "gemini-4-neon-preview", None),
+        ] {
+            reduce(
+                &mut summary,
+                &object(json!({"type": "PLANNER_RESPONSE", "model": model})),
+            );
+            assert_eq!(summary.model.as_deref(), Some(name));
+            assert_eq!(summary.thinking.as_deref(), effort);
+        }
     }
 
     #[test]
@@ -206,7 +234,8 @@ mod tests {
         assert_eq!(session.id, "conv-123");
         assert_eq!(session.title, "add agy support");
         assert_eq!(session.status, SessionStatus::Running);
-        assert_eq!(session.model.as_deref(), Some("gemini-4-neon-low"));
+        assert_eq!(session.model.as_deref(), Some("gemini-4-neon"));
+        assert_eq!(session.thinking.as_deref(), Some("low"));
         assert_eq!(
             session.context,
             Some(ContextUsage {
@@ -225,7 +254,7 @@ mod tests {
                 "type": "PLANNER_RESPONSE",
                 "status": "DONE",
                 "created_at": "2026-12-26T12:48:00Z",
-                "model": "gemini-4-neon-low",
+                "model": "gemini-4-neon-xhigh",
                 "response": "Done!"
             }))
             .as_bytes(),
@@ -235,6 +264,8 @@ mod tests {
             .pop()
             .unwrap();
         assert_eq!(session.status, SessionStatus::Idle);
+        assert_eq!(session.model.as_deref(), Some("gemini-4-neon"));
+        assert_eq!(session.thinking.as_deref(), Some("xhigh"));
         assert_eq!(session.last.as_deref(), Some("Done!"));
         assert_eq!(session.turn_elapsed(now_ms()), Some(32_000.0));
         assert!(
