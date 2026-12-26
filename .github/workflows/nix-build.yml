@@ -81,7 +81,7 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ',') }}
         run: |
-          if [[ "$RESULTS" == *failure* || "$RESULTS" == *cancelled* ]]; then
-            echo "One or more jobs failed or were cancelled: $RESULTS"
+          if [[ ! "$RESULTS" =~ ^(success|skipped)(,(success|skipped))*$ ]]; then
+            echo "One or more jobs did not succeed: $RESULTS"
             exit 1
           fi
