@@ -1,10 +1,14 @@
 pub mod color;
 pub mod config;
+#[cfg(feature = "file-uri")]
+pub mod file_uri;
 pub mod hash;
 pub mod json;
 pub mod process;
 pub mod regex;
 pub mod shell;
 pub mod signal;
+#[cfg(feature = "sqlite")]
+pub mod sqlite;
 pub mod terminal;
 pub mod time;

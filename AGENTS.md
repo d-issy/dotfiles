@@ -10,6 +10,11 @@ Per-tool recipe in `modules/recipes/[tool].nix`, config files in `files/[tool]/`
 - Do not apply the configuration unless explicitly asked. To apply: `nix run .#apply` (auto-selects the host config)
 - Treat an explicit apply request (including requests phrased as "switch") as authorization to `git add` any new files required by the configuration, then apply without asking for staging confirmation; Git flakes exclude untracked files. Do not stage unrelated files or commit unless explicitly asked.
 
+## Rust dependencies
+
+- Keep third-party Rust dependencies in `apps/dot/Cargo.toml`. Other workspace apps may depend directly only on `dot`, including for tests and build scripts.
+- Wrap external libraries behind `dot`-owned types and functions. Keep app-specific logic in the app and avoid exposing third-party APIs through re-exports.
+
 ## Verification
 
 Choose checks for the behavior or configuration actually changed, rather than file extensions alone. Use the smallest relevant check; leave full validation to PR CI unless requested or needed to verify a cross-cutting integration change.

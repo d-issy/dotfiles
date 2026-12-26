@@ -12,6 +12,7 @@ name = "agent-session"
 path = "src/main.rs"
 
 [dependencies]
-dot.workspace = true
-percent-encoding = "2"
-rusqlite = { version = "0.41", features = ["bundled"] }
+dot = { workspace = true, features = ["file-uri", "sqlite"] }
+
+[dev-dependencies]
+dot = { workspace = true, features = ["sqlite-test"] }
