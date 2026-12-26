@@ -15,7 +15,7 @@ sqlite-test = ["sqlite"]
 [dependencies]
 percent-encoding = { version = "2", optional = true }
 regex = "1"
-rusqlite = { version = "0.41", features = ["bundled"], optional = true }
+rusqlite = { version = "0.44", features = ["bundled"], optional = true }
 rustix = { version = "1", features = ["process", "termios"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
