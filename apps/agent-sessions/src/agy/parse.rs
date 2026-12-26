@@ -35,6 +35,7 @@ pub fn agy_status(record: &JsonObject) -> Option<SessionStatus> {
         _ => match status {
             Some("WAITING" | "WAITING_FOR_USER") => Some(SessionStatus::Waiting),
             Some("RUNNING" | "PENDING" | "DONE") => Some(SessionStatus::Running),
+            Some("ERROR" | "FAILED" | "CANCELED" | "CANCELLED") => Some(SessionStatus::Idle),
             _ => None,
         },
     }
@@ -51,12 +52,15 @@ pub fn agy_turn_event(record: &JsonObject) -> Option<TurnEvent> {
                 Some("DONE" | "ERROR" | "FAILED" | "CANCELED" | "CANCELLED")
             );
             if finished && !has_tools {
-                Some(TurnEvent::Finish(time))
+                Some(TurnEvent::Response(time))
             } else {
                 None
             }
         }
-        _ => None,
+        _ => match record.str("status") {
+            Some("ERROR" | "FAILED" | "CANCELED" | "CANCELLED") => Some(TurnEvent::Response(time)),
+            _ => None,
+        },
     }
 }
 
@@ -189,7 +193,7 @@ mod tests {
         assert_eq!(agy_status(&record), Some(SessionStatus::Idle));
         assert_eq!(
             agy_turn_event(&record),
-            Some(TurnEvent::Finish(record.time("created_at")))
+            Some(TurnEvent::Response(record.time("created_at")))
         );
         assert_eq!(
             parse_agy_record(&record),
@@ -225,5 +229,93 @@ mod tests {
             parse_agy_record(&failed),
             [LogEntry::new(None, EntryKind::Error, "boom")]
         );
+    }
+
+    #[test]
+    fn resumes_turn_timer_after_background_wakeup() {
+        let mut turn = crate::model::TurnTiming::default();
+        let user = object(json!({
+            "type": "USER_INPUT",
+            "status": "DONE",
+            "created_at": 1_000,
+            "content": "run task"
+        }));
+        turn.apply(agy_turn_event(&user).unwrap());
+
+        let interim = object(json!({
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "created_at": 4_000,
+            "response": "waiting on background task"
+        }));
+        turn.apply(agy_turn_event(&interim).unwrap());
+        assert_eq!(agy_status(&interim), Some(SessionStatus::Idle));
+
+        let wakeup = object(json!({
+            "type": "SYSTEM_MESSAGE",
+            "status": "DONE",
+            "created_at": 8_000,
+            "content": "background task finished"
+        }));
+        let status = agy_status(&wakeup).unwrap();
+        assert_eq!(status, SessionStatus::Running);
+        assert_eq!(agy_turn_event(&wakeup), None);
+
+        let session = crate::model::Session {
+            key: "agy:1".into(),
+            agent: crate::model::Agent::Agy,
+            id: "1".into(),
+            title: "t".into(),
+            cwd: String::new(),
+            status,
+            updated_at: 8_000.0,
+            started_at: Some(1_000.0),
+            turn,
+            log_path: None,
+            parent_key: None,
+            model: None,
+            thinking: None,
+            context: None,
+            last: None,
+        };
+        assert_eq!(session.turn_elapsed(10_000.0), Some(9_000.0));
+
+        let final_response = object(json!({
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "created_at": 12_000,
+            "response": "all done"
+        }));
+        let mut session = session;
+        session.turn.apply(agy_turn_event(&final_response).unwrap());
+        session.status = agy_status(&final_response).unwrap();
+        assert_eq!(session.status, SessionStatus::Idle);
+        assert_eq!(session.turn_elapsed(15_000.0), Some(11_000.0));
+    }
+
+    #[test]
+    fn marks_generic_error_or_canceled_as_idle_and_allows_retry() {
+        for terminal in ["ERROR", "FAILED", "CANCELED", "CANCELLED"] {
+            let record = object(json!({
+                "type": "GENERIC",
+                "status": terminal,
+                "created_at": 5_000,
+                "content": "failed"
+            }));
+            assert_eq!(agy_status(&record), Some(SessionStatus::Idle));
+            assert_eq!(
+                agy_turn_event(&record),
+                Some(TurnEvent::Response(Some(5_000.0)))
+            );
+        }
+
+        let retry = object(json!({
+            "type": "PLANNER_RESPONSE",
+            "status": "DONE",
+            "created_at": 6_000,
+            "tool_calls": [{"name": "run_command", "args": {"CommandLine": "true"}}]
+        }));
+        assert_eq!(agy_status(&retry), Some(SessionStatus::Running));
+        assert_eq!(agy_turn_event(&retry), None);
     }
 }
