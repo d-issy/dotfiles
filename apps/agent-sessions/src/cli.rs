@@ -1,13 +1,13 @@
 use crate::error::Error;
 use crate::format::parse_duration;
 
-pub const USAGE: &str = "agent-session - watch Claude Code, Codex, and pi sessions live
+pub const USAGE: &str = "agent-session - watch Claude Code, Codex, pi, and agy sessions live
 
 Usage:
   agent-session [--window DURATION] [--show-idle] [--list]
 
 Options:
-  -w, --window DURATION  Include Codex/pi sessions updated within DURATION
+  -w, --window DURATION  Include Codex/pi/agy sessions updated within DURATION
                          (e.g. 30m, 2h, 1d). Default: 2h.
   -l, --list             Print the tab-separated session list once and exit.
                          The final field is the recorded reasoning effort, or - if unknown.

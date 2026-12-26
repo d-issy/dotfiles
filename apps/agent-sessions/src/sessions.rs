@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use crate::agy::{AgyDiscovery, parse_agy_record};
 use crate::claude::{ClaudeDiscovery, parse_claude_record};
 use crate::codex::{CodexDiscovery, parse_codex_record};
 use crate::js;
@@ -166,6 +167,7 @@ pub fn parse_record(session: &Session, record: &JsonObject) -> Vec<LogEntry> {
         Agent::Claude => parse_claude_record(record),
         Agent::Codex => parse_codex_record(record),
         Agent::Pi => parse_pi_record(record),
+        Agent::Agy => parse_agy_record(record),
     }
 }
 
@@ -198,9 +200,11 @@ pub struct Discovery {
     claude_home: PathBuf,
     codex_home: PathBuf,
     pi_sessions: PathBuf,
+    agy_app_data: PathBuf,
     claude: ClaudeDiscovery,
     codex: CodexDiscovery,
     pi: PiDiscovery,
+    agy: AgyDiscovery,
 }
 
 impl Discovery {
@@ -213,9 +217,11 @@ impl Discovery {
                 std::env::var_os("PI_CODING_AGENT_SESSION_DIR").as_deref(),
                 &home_dir(),
             ),
+            agy_app_data: env_or_home("ANTIGRAVITY_APP_DATA_DIR", ".gemini/antigravity-cli"),
             claude: ClaudeDiscovery::new(),
             codex: CodexDiscovery::new(),
             pi: PiDiscovery::new(),
+            agy: AgyDiscovery::new(),
         }
     }
 
@@ -223,6 +229,7 @@ impl Discovery {
         let mut sessions = self.claude.discover(&self.claude_home, now);
         sessions.extend(self.codex.discover(&self.codex_home, now, window_ms));
         sessions.extend(self.pi.discover(&self.pi_sessions, now, window_ms));
+        sessions.extend(self.agy.discover(&self.agy_app_data, now, window_ms));
         sessions
     }
 
@@ -234,6 +241,7 @@ impl Discovery {
             Agent::Claude => self.claude.summarize_log(path),
             Agent::Codex => self.codex.summarize_log(path),
             Agent::Pi => self.pi.summarize_log(path),
+            Agent::Agy => self.agy.summarize_log(path),
         };
         session.turn = summary.turn;
         session.model = summary.model;
@@ -383,9 +391,11 @@ mod tests {
             claude_home: home.path().into(),
             codex_home: home.path().join("codex"),
             pi_sessions: home.path().join("pi"),
+            agy_app_data: home.path().join("agy"),
             claude: ClaudeDiscovery::new(),
             codex: CodexDiscovery::new(),
             pi: PiDiscovery::new(),
+            agy: AgyDiscovery::new(),
         };
         let mut open = discovery.discover(60_000.0, 5_000.0).pop().unwrap();
         assert_eq!(open.turn_elapsed(5_000.0), Some(4_000.0));
