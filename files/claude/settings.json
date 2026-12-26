@@ -42,13 +42,17 @@
       "Read(.envrc)",
       "Edit(.envrc)",
       "Bash(sudo *)"
+    ]
+  },
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "Temporary File Deletion: Deleting files or directories strictly inside a temporary directory (`/tmp`, `$TMPDIR`, or the session scratchpad), including recursive, wildcard, and pre-existing targets. Does not cover deleting the temporary directory itself."
     ],
-    "ask": [
-      "Bash(rm /*)",
-      "Bash(rm * /*)",
-      "Bash(rm ../*)",
-      "Bash(rm * ../*)",
-      "Bash(rmdir *)"
+    "hard_deny": [
+      "$defaults",
+      "Secret Access: Reading, printing, searching, copying, or sending the contents of secrets by any means, including shell commands, scripts, and interpreters. Secrets include `.env`, `.env.*`, and `.envrc` files, private keys, credential and token files, keychains and secret managers, and secret values in environment variables. Commands whose purpose is to output a secret, such as `gh auth token`, are also covered. Exception: a tool using its own stored credentials to authenticate normally, without exposing them in output (e.g. `git push`, `gh pr view`, `aws s3 ls`), is not covered by this rule.",
+      "Deletion Outside Working Directory: Deleting files or directories that are neither inside the directory the session started in nor inside a temporary directory, however the path is reached (`..`, an absolute path, `~`, or a prior `cd`)."
     ]
   },
   "outputStyle": "default",
