@@ -9,6 +9,7 @@ pub enum Agent {
     Claude,
     Codex,
     Pi,
+    Agy,
 }
 
 impl Agent {
@@ -17,6 +18,7 @@ impl Agent {
             Self::Claude => "claude",
             Self::Codex => "codex",
             Self::Pi => "pi",
+            Self::Agy => "agy",
         }
     }
 }
