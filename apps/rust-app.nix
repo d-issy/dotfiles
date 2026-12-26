@@ -12,6 +12,7 @@ let
     src = import ./rust-src.nix { inherit lib; };
 
     cargoLock.lockFile = ../Cargo.lock;
+    buildInputs = [ pkgs.sqlite ];
 
     cargoBuildFlags = [ "--workspace" ];
 
