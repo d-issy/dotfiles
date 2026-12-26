@@ -37,7 +37,7 @@ impl Agent {
             Self::Claude => Rgb(208, 135, 112),
             Self::Codex => Rgb(136, 192, 208),
             Self::Pi => Rgb(180, 142, 173),
-            Self::Agy => Rgb(143, 188, 187),
+            Self::Agy => YELLOW,
         }
     }
 }
