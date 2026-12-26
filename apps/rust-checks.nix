@@ -19,6 +19,7 @@ let
         version = "0.1.0";
         src = import ./rust-src.nix { inherit lib; };
         cargoLock.lockFile = ../Cargo.lock;
+        buildInputs = [ pkgs.sqlite ];
         installPhase = ''
           touch "$out"
         '';
