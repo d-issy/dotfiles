@@ -1,10 +1,34 @@
 use std::path::Path;
+use std::time::Duration;
+
+use percent_encoding::percent_decode_str;
+use rusqlite::{Connection, OpenFlags, Statement};
 
 use super::parse::{agy_status, agy_turn_event, parse_agy_record};
 use crate::files::{LogSummary, SummaryTracker, child_paths, modified_ms, read_first_record};
 use crate::json::Fields;
 use crate::model::{Agent, ContextUsage, EntryKind, JsonObject, Session, SessionStatus};
 use crate::text::{last_summary, truncate};
+
+fn open_summaries(app_data_dir: &Path) -> rusqlite::Result<Connection> {
+    let db = Connection::open_with_flags(
+        app_data_dir.join("conversation_summaries.db"),
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    // A writer must not block the TUI refresh.
+    db.busy_timeout(Duration::ZERO)?;
+    Ok(db)
+}
+
+fn workspace_path(query: &mut Statement<'_>, id: &str) -> Option<String> {
+    let json: String = query.query_row([id], |row| row.get(0)).ok()?;
+    let uris = dot::json::from_str::<dot::json::Value>(&json).ok()?;
+    uris.as_array()?.iter().find_map(|uri| {
+        let path = uri.as_str()?.strip_prefix("file://")?;
+        let path = percent_decode_str(path).decode_utf8().ok()?;
+        (path.starts_with('/') && !path.contains(char::is_control)).then(|| path.into_owned())
+    })
+}
 
 fn reduce(summary: &mut LogSummary, record: &JsonObject) {
     if record.str("type") == Some("PLANNER_RESPONSE") {
@@ -59,6 +83,13 @@ impl AgyDiscovery {
     /// `<appDataDir>/brain/<conversation-id>/.system_generated/logs/transcript.jsonl`.
     pub fn discover(&mut self, app_data_dir: &Path, now: f64, window_ms: f64) -> Vec<Session> {
         let brain_dir = app_data_dir.join("brain");
+        let db = open_summaries(app_data_dir).ok();
+        let mut workspaces = db.as_ref().and_then(|db| {
+            db.prepare(
+                "SELECT workspace_uris FROM conversation_summaries WHERE conversation_id = ?1",
+            )
+            .ok()
+        });
         let sessions = child_paths(&brain_dir)
             .filter(|dir| dir.is_dir())
             .filter_map(|dir| {
@@ -74,8 +105,11 @@ impl AgyDiscovery {
                         .title
                         .or(summary.first_user_message)
                         .unwrap_or_else(|| id.clone()),
+                    cwd: workspaces
+                        .as_mut()
+                        .and_then(|query| workspace_path(query, &id))
+                        .unwrap_or_default(),
                     id,
-                    cwd: String::new(),
                     status: summary.status.unwrap_or(SessionStatus::Unknown),
                     updated_at,
                     started_at: first.time("created_at"),
@@ -104,6 +138,49 @@ mod tests {
 
     fn line(value: Value) -> String {
         format!("{value}\n")
+    }
+
+    #[test]
+    fn groups_active_sessions_by_workspace() {
+        use crate::sessions::{Row, filter_sessions, to_rows};
+
+        let app = TempDir::new();
+        let db = rusqlite::Connection::open(app.path().join("conversation_summaries.db")).unwrap();
+        db.execute_batch(
+            "CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, workspace_uris TEXT);",
+        ).unwrap();
+        for (id, uri) in [
+            ("a", "file:///tmp/one%20project"),
+            ("b", "file:///tmp/two"),
+            ("c", "file:///tmp/two"),
+        ] {
+            let logs = app
+                .path()
+                .join("brain")
+                .join(id)
+                .join(".system_generated/logs");
+            fs::create_dir_all(&logs).unwrap();
+            fs::write(
+                logs.join("transcript.jsonl"),
+                line(json!({"type":"USER_INPUT","content":"go"})),
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO conversation_summaries VALUES (?1, ?2)",
+                [id, &json!([uri]).to_string()],
+            )
+            .unwrap();
+        }
+        let sessions = AgyDiscovery::new().discover(app.path(), now_ms(), 60_000.0);
+        let rows = to_rows(&filter_sessions(sessions, false));
+        let projects: Vec<_> = rows
+            .iter()
+            .filter_map(|row| match row {
+                Row::Project { cwd, sessions } => Some((cwd.as_str(), *sessions)),
+                Row::Session(_) => None,
+            })
+            .collect();
+        assert_eq!(projects, [("/tmp/one project", 1), ("/tmp/two", 2)]);
     }
 
     #[test]
@@ -145,6 +222,8 @@ mod tests {
             .pop()
             .unwrap();
         assert_eq!(session.agent, Agent::Agy);
+        assert!(session.cwd.is_empty());
+        assert!(!app_data.path().join("conversation_summaries.db").exists());
         assert_eq!(session.key, "agy:conv-123");
         assert_eq!(session.id, "conv-123");
         assert_eq!(session.title, "add agy support");

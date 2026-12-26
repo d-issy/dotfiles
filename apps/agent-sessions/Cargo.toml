@@ -13,3 +13,5 @@ path = "src/main.rs"
 
 [dependencies]
 dot.workspace = true
+percent-encoding = "2"
+rusqlite = { version = "0.41", features = ["bundled"] }
